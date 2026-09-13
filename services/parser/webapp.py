@@ -22,19 +22,20 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, Form, Request, UploadFile
-from fastapi.responses import (HTMLResponse, JSONResponse, RedirectResponse,
-                               Response)
+from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse,
+                               RedirectResponse, Response)
 from starlette.middleware.sessions import SessionMiddleware
 
 import context_pack
 import core
 import coach
 import faceit
+import replay
 import report_html
 import skills as skillmod
 import store
 
-VERSION = "landing-2"
+VERSION = "replay-live-1"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
@@ -48,7 +49,8 @@ UPLOAD.mkdir(exist_ok=True)
 
 OUR_HOST = "cs2demoanalysis.com"  # internal navigations don't count as referrers
 _TRACK_SKIP = ("/api", "/favicon", "/version", "/stats", "/static", "/logout",
-               "/auth")
+               "/auth", "/radar")
+_RADAR_IMG = Path(__file__).parents[2] / "radars" / "img"
 
 # --- Google sign-in (dormant until GOOGLE_CLIENT_ID/SECRET are set) ---
 try:
@@ -438,11 +440,17 @@ def shell(request: Request, body: str, nav: bool = True) -> str:
 
 # ---------------------------------------------------------------- pipeline ---
 def _run(job: dict, target: str, p=None):
+    p = p if p is not None else core.load(job["path"])
     job["stage"] = "Analyzing your deaths"
     pack = context_pack.build_pack(job["path"], target, p=p)
+    try:
+        replays = replay.build_replays(p, target)
+    except Exception:  # noqa: BLE001 — a replay glitch must never fail a report
+        traceback.print_exc()
+        replays = {}
     job["stage"] = "Writing your review"
     rep, meta = coach.generate(pack)
-    html = report_html.render(pack, rep, meta)
+    html = report_html.render(pack, rep, meta, replays=replays)
     sb = pack["your_scoreboard"]
     store.save_report(job["id"], job["user_id"], {
         "map": pack["identity"]["map"], "player": target,
@@ -1084,6 +1092,16 @@ def pick(request: Request, job_id: str, player: str = Form(...)):
     p = job.pop("_parser", None)
     POOL.submit(lambda: _guarded(job, player, p))
     return RedirectResponse(f"/j/{job_id}", 303)
+
+
+@app.get("/radar/{name}.png")
+def radar_png(name: str):
+    safe = re.sub(r"[^a-z0-9_]", "", name.lower())
+    f = _RADAR_IMG / f"{safe}.png"
+    if not f.exists():
+        return Response(status_code=404)
+    return FileResponse(str(f), media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=604800"})
 
 
 @app.get("/favicon.svg")

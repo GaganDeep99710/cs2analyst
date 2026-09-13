@@ -11,9 +11,10 @@ WORKDIR /app
 COPY services/parser/requirements-deploy.txt ./req.txt
 RUN pip install -r req.txt
 
-# app code + committed callout data
+# app code + committed callout data + map radars (for the mistake replay)
 COPY services/parser ./services/parser
 COPY callouts/callouts.json ./callouts/callouts.json
+COPY radars ./radars
 
 # writable runtime dirs (uploads are ephemeral; data holds the SQLite DB)
 RUN mkdir -p uploads data
