@@ -197,14 +197,23 @@ def _claude(user: str) -> tuple[dict, dict]:
 
 
 def generate(pack: dict) -> tuple[dict, dict]:
-    # Claude wins when its key is set; Gemini is the free fallback.
-    # LLM_PROVIDER=gemini forces Gemini even if an Anthropic key is present.
+    # Claude wins when its key is set; Gemini is the free fallback. If Claude
+    # fails for ANY reason (out of credits, bad key, outage), fall back to
+    # Gemini so a report always comes out. LLM_PROVIDER=gemini forces Gemini.
     user = _user_prompt(pack)
     provider = os.getenv("LLM_PROVIDER", "").lower()
     has_claude = os.getenv("ANTHROPIC_API_KEY", "").startswith("sk-ant-")
+    has_gemini = bool(os.getenv("GEMINI_API_KEY"))
     if provider != "gemini" and has_claude:
-        return _claude(user)
-    if os.getenv("GEMINI_API_KEY"):
+        try:
+            return _claude(user)
+        except Exception as exc:  # noqa: BLE001
+            if not has_gemini:
+                raise
+            print(f"[coach] Claude failed ({type(exc).__name__}: {exc}); "
+                  "falling back to Gemini.", file=sys.stderr)
+            return _gemini(user)
+    if has_gemini:
         return _gemini(user)
     if has_claude:
         return _claude(user)

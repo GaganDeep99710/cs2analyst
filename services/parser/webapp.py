@@ -35,7 +35,7 @@ import report_html
 import skills as skillmod
 import store
 
-VERSION = "replay-live-1"
+VERSION = "replay-live-2"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
