@@ -34,7 +34,7 @@ import report_html
 import skills as skillmod
 import store
 
-VERSION = "bg-3"
+VERSION = "guest-rep-1"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
@@ -1189,19 +1189,33 @@ def report_view(request: Request, rid: str):
     if not r:
         return shell(request, "<div class='wrap narrow'><p class=err>Report not "
                      "found.</p><p><a href=/>Back to your matches</a></p></div>")
+    guest = bool(u.get("is_guest"))
+    right = ("<a class='btn ghost' href=/>← My matches</a>"
+             + (f"<form method=post action=/delete/{esc(rid)} "
+                "onsubmit=\"return confirm('Delete this report?')\">"
+                "<button class=del type=submit>Delete</button></form>"
+                if not guest else ""))
     topbar = (f"<div class=nav><a class=brand href=/>{LOGO_MARK}"
               "<span>AI CS2 Analyst</span></a>"
-              "<span class=sp></span><a class='btn ghost' href=/>← My matches</a>"
-              f"<form method=post action=/delete/{esc(rid)} "
-              "onsubmit=\"return confirm('Delete this report?')\">"
-              "<button class=del type=submit>Delete</button></form></div>")
+              f"<span class=sp></span>{right}</div>")
+    guest_bar = ""
+    if guest:
+        guest_bar = (
+            "<div class=wrap style='padding:14px 18px 0'>"
+            "<div class=card style='margin:0;border-color:rgba(63,185,80,.4);"
+            "background:rgba(63,185,80,.06);display:flex;gap:12px;"
+            "align-items:center;flex-wrap:wrap'>"
+            "<span style='flex:1;min-width:220px'><b>You're viewing this as a "
+            "guest.</b> Sign up free to keep this report, track your progress, "
+            "and connect Steam/FACEIT.</span>"
+            "<a class=btn href=/signup>Save this report</a></div></div>")
     return HTMLResponse(
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
         f"{FAVICON_LINK}<style>{STYLE}{CS2_SKIN}{BGFX_CSS}"
         ".report{background:transparent!important;background-image:none!important}"
         ".report::before{display:none!important}</style></head><body>"
-        f"{BGFX_HTML}{topbar}{r['html']}{SFX_JS}</body></html>")
+        f"{BGFX_HTML}{topbar}{guest_bar}{r['html']}{SFX_JS}</body></html>")
 
 
 @app.post("/delete/{rid}")
