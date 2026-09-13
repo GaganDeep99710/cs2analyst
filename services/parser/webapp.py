@@ -34,7 +34,7 @@ import report_html
 import skills as skillmod
 import store
 
-VERSION = "guest-rep-1"
+VERSION = "landing-1"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
@@ -571,7 +571,7 @@ def signup_form(request: Request, err: str = ""):
         "<input name=ign placeholder='the name you play under' required>"
         "<p class=small>So we auto-find you in every demo you upload.</p>"
         "<button class=full type=submit>Create account</button></form></div>"
-        + ("" if u else '<a class="btn ghost full" href="/?ref=guest" '
+        + ("" if u else '<a class="btn ghost full" href="/guest" '
            'style="margin-top:14px">Try it as a guest — no account</a>')
         + "<p class=foot>Already have one? <a href=/login>Log in</a></p></div>")
 
@@ -607,7 +607,7 @@ def login_form(request: Request, err: str = ""):
         "<label>Email</label><input name=email type=email required>"
         "<label>Password</label><input name=password type=password required>"
         "<button class=full type=submit>Log in</button></form></div>"
-        + ("" if u else '<a class="btn ghost full" href="/?ref=guest" '
+        + ("" if u else '<a class="btn ghost full" href="/guest" '
            'style="margin-top:14px">Try it as a guest — no account</a>')
         + "<p class=foot>New here? <a href=/signup>Create an account</a></p></div>")
 
@@ -624,6 +624,14 @@ def login(request: Request, email: str = Form(...), password: str = Form(...)):
 @app.get("/logout")
 def logout(request: Request):
     request.session.clear()
+    return RedirectResponse("/", 303)
+
+
+@app.get("/guest")
+def continue_as_guest(request: Request):
+    # start a guest session (if nobody yet), then land on the uploader dashboard
+    if not user(request):
+        request.session["uid"] = store.create_guest_user()
     return RedirectResponse("/", 303)
 
 
@@ -758,31 +766,133 @@ def _faceit_card(u: dict) -> str:
         f"{banner}</div>")
 
 
+_LANDING_CSS = """<style>
+.hero{text-align:center;padding:14px 0 6px}
+.hero .eyebrow{justify-content:center;display:flex}
+.hero h1{font-size:clamp(30px,6vw,54px)}
+.hero .lede{margin:16px auto 0;max-width:600px}
+.cta-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:24px 0 0}
+.cta-row .btn{min-width:150px}
+.sec{margin:58px 0 0}
+.sec-h{font-family:var(--mono);font-size:12px;letter-spacing:.24em;
+text-transform:uppercase;color:var(--ct);text-align:center;margin:0 0 8px}
+.sec-t{font-size:clamp(22px,4vw,32px);font-weight:760;text-align:center;
+letter-spacing:-.02em;margin:0 0 24px;text-wrap:balance}
+.steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:640px){.steps3{grid-template-columns:1fr}}
+.step3{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px}
+.step3 .n{font-family:var(--mono);color:var(--ct);font-size:13px;letter-spacing:.2em}
+.step3 h3{margin:9px 0 6px;font-size:18px}
+.step3 p{margin:0;color:var(--muted);font-size:14.5px}
+.ladder{display:flex;align-items:flex-end;gap:7px;justify-content:center;
+height:150px;max-width:520px;margin:0 auto}
+.lv{flex:1;display:flex;flex-direction:column;align-items:center;
+justify-content:flex-end;gap:7px}
+.lv .bar{width:100%;border-radius:4px 4px 0 0;box-shadow:0 0 12px -4px currentColor}
+.lv .num{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.lv.top .num{color:var(--crit);font-weight:700}
+.twocol{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}
+@media(max-width:720px){.twocol{grid-template-columns:1fr}}
+.kfx{display:flex;align-items:center;justify-content:flex-end;gap:11px;
+background:rgba(0,0,0,.34);border:1px solid var(--line);border-radius:7px;
+padding:8px 13px;margin:0 0 13px;font-family:var(--mono);font-size:13px;
+font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.mline{display:grid;grid-template-columns:auto 1fr;gap:10px;margin:0 0 8px}
+.mline .tg{font-family:var(--mono);font-size:10px;letter-spacing:.16em;
+text-transform:uppercase;padding-top:2px}
+</style>"""
+
+
+def _landing_body() -> str:
+    radar = report_html.radar_svg({
+        "Aim": 61, "Fragging": 76, "Trading": 40, "Entry": 30,
+        "Utility": 47, "Positioning": 54})
+    rifle = ('<svg width="52" height="16" viewBox="0 0 64 20" fill="currentColor" '
+             'style="display:block">' + report_html._WICONS["rifle"] + '</svg>')
+    lv_colors = ["#8a97a8", "#8a97a8", "#4a9e5a", "#4a9e5a", "#e0c33d",
+                 "#e0c33d", "#e0a53d", "#e08a3d", "#e5643d", "#e5484d"]
+    ladder = "".join(
+        f'<div class="lv{" top" if i == 9 else ""}">'
+        f'<div class="bar" style="height:{34 + i * 7}%;background:{lv_colors[i]};'
+        f'color:{lv_colors[i]}"></div><div class="num">{i + 1}</div></div>'
+        for i in range(10))
+    sample = (
+        '<div class="kfx"><span style="color:var(--ct)">M1KE_ON</span>'
+        '<span style="display:inline-flex;align-items:center;gap:6px;'
+        f'color:var(--ink)">{rifle}<span style="width:9px;height:9px;'
+        'border-radius:50%;background:var(--crit);box-shadow:0 0 7px var(--crit)">'
+        '</span></span><span style="color:var(--t);border:1.5px solid var(--t);'
+        'border-radius:4px;padding:2px 9px">YOU</span></div>'
+        '<p style="margin:0 0 12px;color:#cdd5e0;font-size:14.5px">You lost the '
+        'opening duel at Underpass to an M4 for 0 damage.</p>'
+        '<div class="mline"><span class="tg" style="color:var(--crit)">Mistake'
+        '</span><p style="margin:0;font-size:14px">You dry-entered — a flash and '
+        'HE were still in your bag.</p></div>'
+        '<div class="mline"><span class="tg" style="color:var(--good)">Fix</span>'
+        '<p style="margin:0;font-size:14px;color:#cdd5e0">Pop the flash before you '
+        'swing. Never take the opener dry.</p></div>')
+    return (
+        _LANDING_CSS +
+        "<div class=wrap>"
+        # hero
+        "<div class=hero><p class=eyebrow>AI CS2 Demo Coach</p>"
+        "<h1>Stop reading stats.<br>See <span class=hl>why you died</span>, "
+        "round by round.</h1>"
+        "<p class=lede>Upload a CS2 demo and an AI coach breaks down every death "
+        "— the mistake, the map callout, the fix, and a replay of exactly where "
+        "it happened. Don't spend an hour rewatching; we do it in a minute.</p>"
+        "<div class=cta-row>"
+        "<a class=btn href=/signup>Sign up — free</a>"
+        "<a class='btn ghost' href=/login>Log in</a>"
+        "<a class='btn ghost' href=/guest>Continue as guest</a></div>"
+        "<p class=small style='margin-top:12px'>No account needed to try it.</p>"
+        "</div>"
+        # the climb — FACEIT ladder
+        "<div class=sec><p class=sec-h>The climb</p>"
+        "<p class=sec-t>Fix your leaks. Reach Level 10.</p>"
+        "<div class=card>"
+        f"<div class=ladder>{ladder}</div>"
+        "<p class=small style='text-align:center;margin:18px 0 0;color:var(--muted)'>"
+        "Every match becomes a lesson — patch the mistakes that keep you stuck and "
+        "climb from wherever you are to <b style='color:var(--crit)'>FACEIT Level "
+        "10</b>.</p></div></div>"
+        # how it works
+        "<div class=sec><p class=sec-h>How it works</p>"
+        "<p class=sec-t>Three steps to your first debrief.</p>"
+        "<div class=steps3>"
+        "<div class=step3><div class=n>01</div><h3>Upload your demo</h3>"
+        "<p>Drag in a .dem, or connect Steam / FACEIT. Compressed FACEIT demos "
+        "work too — we extract them.</p></div>"
+        "<div class=step3><div class=n>02</div><h3>AI reviews every death</h3>"
+        "<p>The mistake, the callout, and a fix for each — plus a 2D replay of "
+        "where it happened.</p></div>"
+        "<div class=step3><div class=n>03</div><h3>Track your skills &amp; climb"
+        "</h3><p>Aim, positioning, utility, trading and more — scored every match "
+        "so you can see progress.</p></div></div></div>"
+        # examples
+        "<div class=sec><p class=sec-h>What you get</p>"
+        "<p class=sec-t>A coach's read of every round.</p>"
+        "<div class=twocol>"
+        f"<div class=card>{sample}</div>"
+        f"<div class=card style='text-align:center'>{radar}"
+        "<p class=small style='margin-top:4px;color:var(--muted)'>Your skill "
+        "profile vs a Level-10 goal</p></div></div></div>"
+        # final CTA
+        "<div class=sec style='text-align:center'>"
+        "<p class=sec-t style='margin-bottom:18px'>Ready to see why you keep "
+        "losing?</p><div class=cta-row>"
+        "<a class=btn href=/signup>Sign up — free</a>"
+        "<a class='btn ghost' href=/guest>Continue as guest</a></div>"
+        "<p class=small style='text-align:center;margin-top:40px;color:var(--faint)'>"
+        "cs2demoanalysis.com · every death, diagnosed</p></div>"
+        "</div>")
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, msg: str = "", err: str = ""):
     u = user(request)
     if not u:
-        return shell(request,
-            "<div class=wrap><p class=eyebrow>AI CS2 Analyst</p>"
-            "<h1>Stop reading stats.<br>See <span class=hl>why you died</span>, "
-            "round by round.</h1>"
-            "<p class=lede><b style='color:var(--ct)'>Don't spend an hour "
-            "rewatching your demo — we do all the work.</b><br>Upload it and get "
-            "a coach's read of every death in a minute: the mistake, the map "
-            "callout, the fix, and a replay of where it happened. "
-            "<b>No account needed.</b></p>"
-            "<div class=card style='margin:0 0 16px'>"
-            "<form id=f method=post action=/analyze enctype=multipart/form-data>"
-            "<div class=drop id=drop><p class=big id=fname>"
-            "Drop a demo to analyze — free, no signup</p>"
-            "<p class=sm>.dem, .zst, .gz or .bz2 &middot; compressed is fine, "
-            "we extract it</p></div>"
-            "<input type=file id=file name=file accept='.dem,.zst,.gz,.bz2' required>"
-            "<button class=full id=go type=submit>Analyze my match — free</button>"
-            "</form></div>"
-            "<p class=small>Want to keep your reports and track progress over "
-            "time? <a href=/signup>Create a free account</a> &middot; "
-            "<a href=/login>Log in</a></p></div>" + _UPLOAD_JS)
+        return shell(request, _landing_body())
 
     guest = bool(u.get("is_guest"))
     reports = store.list_reports(u["id"])
