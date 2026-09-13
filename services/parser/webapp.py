@@ -34,7 +34,7 @@ import report_html
 import skills as skillmod
 import store
 
-VERSION = "landing-1"
+VERSION = "landing-2"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
@@ -813,7 +813,7 @@ def _landing_body() -> str:
                  "#e0c33d", "#e0a53d", "#e08a3d", "#e5643d", "#e5484d"]
     ladder = "".join(
         f'<div class="lv{" top" if i == 9 else ""}">'
-        f'<div class="bar" style="height:{34 + i * 7}%;background:{lv_colors[i]};'
+        f'<div class="bar" style="height:{30 + i * 11}px;background:{lv_colors[i]};'
         f'color:{lv_colors[i]}"></div><div class="num">{i + 1}</div></div>'
         for i in range(10))
     sample = (
