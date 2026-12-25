@@ -35,7 +35,7 @@ import report_html
 import skills as skillmod
 import store
 
-VERSION = "replay-live-2"
+VERSION = "growth-1"
 
 store.init()
 app = FastAPI(title="AI CS2 Analyst")
@@ -49,7 +49,7 @@ UPLOAD.mkdir(exist_ok=True)
 
 OUR_HOST = "cs2demoanalysis.com"  # internal navigations don't count as referrers
 _TRACK_SKIP = ("/api", "/favicon", "/version", "/stats", "/static", "/logout",
-               "/auth", "/radar")
+               "/auth", "/radar", "/og.png", "/robots", "/sitemap")
 _RADAR_IMG = Path(__file__).parents[2] / "radars" / "img"
 
 # --- Google sign-in (dormant until GOOGLE_CLIENT_ID/SECRET are set) ---
@@ -412,6 +412,23 @@ FAVICON_SVG = (
 
 FAVICON_LINK = '<link rel="icon" type="image/svg+xml" href="/favicon.svg">'
 
+# social link previews (rich cards on Reddit / X / Discord / Facebook) + SEO
+_DESC = ("Upload a CS2 demo and get an AI coach's breakdown of every death — "
+         "the mistake, the map callout, the fix, and a 2D replay. "
+         "Free, no account needed.")
+META = (
+    f'<meta name="description" content="{_DESC}">'
+    '<meta property="og:title" content="AI CS2 Analyst — see why you died, round by round">'
+    f'<meta property="og:description" content="{_DESC}">'
+    '<meta property="og:image" content="https://cs2demoanalysis.com/og.png">'
+    '<meta property="og:url" content="https://cs2demoanalysis.com/">'
+    '<meta property="og:type" content="website">'
+    '<meta property="og:site_name" content="AI CS2 Analyst">'
+    '<meta name="twitter:card" content="summary_large_image">'
+    '<meta name="twitter:title" content="AI CS2 Analyst — see why you died">'
+    f'<meta name="twitter:description" content="{_DESC}">'
+    '<meta name="twitter:image" content="https://cs2demoanalysis.com/og.png">')
+
 
 def shell(request: Request, body: str, nav: bool = True) -> str:
     u = user(request)
@@ -434,7 +451,7 @@ def shell(request: Request, body: str, nav: bool = True) -> str:
     return (f"<!doctype html><html lang=en><head><meta charset=utf-8>"
             f"<meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>AI CS2 Analyst — CS2 demo coaching</title>{FAVICON_LINK}"
-            f"<style>{STYLE}{CS2_SKIN}{BGFX_CSS}</style></head><body>"
+            f"{META}<style>{STYLE}{CS2_SKIN}{BGFX_CSS}</style></head><body>"
             f"{BGFX_HTML}{navbar}{body}{SFX_JS}</body></html>")
 
 
@@ -1094,6 +1111,33 @@ def pick(request: Request, job_id: str, player: str = Form(...)):
     return RedirectResponse(f"/j/{job_id}", 303)
 
 
+@app.get("/og.png")
+def og_png():
+    f = Path(__file__).parents[2] / "static" / "og.png"
+    if not f.exists():
+        return Response(status_code=404)
+    return FileResponse(str(f), media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/robots.txt")
+def robots_txt():
+    return Response(
+        "User-agent: *\nAllow: /\n"
+        "Sitemap: https://cs2demoanalysis.com/sitemap.xml\n",
+        media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml():
+    urls = ["", "signup", "login"]
+    body = ('<?xml version="1.0" encoding="UTF-8"?>'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            + "".join(f"<url><loc>https://{OUR_HOST}/{u}</loc></url>"
+                      for u in urls) + "</urlset>")
+    return Response(body, media_type="application/xml")
+
+
 @app.get("/radar/{name}.png")
 def radar_png(name: str):
     safe = re.sub(r"[^a-z0-9_]", "", name.lower())
@@ -1340,7 +1384,7 @@ def report_view(request: Request, rid: str):
     return HTMLResponse(
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         "<meta name=viewport content='width=device-width,initial-scale=1'>"
-        f"{FAVICON_LINK}<style>{STYLE}{CS2_SKIN}{BGFX_CSS}"
+        f"{FAVICON_LINK}{META}<style>{STYLE}{CS2_SKIN}{BGFX_CSS}"
         ".report{background:transparent!important;background-image:none!important}"
         ".report::before{display:none!important}</style></head><body>"
         f"{BGFX_HTML}{topbar}{guest_bar}{r['html']}{SFX_JS}</body></html>")

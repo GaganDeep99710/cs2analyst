@@ -15,6 +15,7 @@ RUN pip install -r req.txt
 COPY services/parser ./services/parser
 COPY callouts/callouts.json ./callouts/callouts.json
 COPY radars ./radars
+COPY static ./static
 
 # writable runtime dirs (uploads are ephemeral; data holds the SQLite DB)
 RUN mkdir -p uploads data
